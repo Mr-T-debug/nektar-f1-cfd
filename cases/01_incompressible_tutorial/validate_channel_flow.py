@@ -5,18 +5,33 @@
 # Objective:
 # Compare the numerical velocity profile against the
 # analytical solution for fully developed channel flow.
+#
+# Exits with status 1 if the maximum absolute error is
+# above MAX_ERROR_TOLERANCE. Use --show to open the figures.
 # ==========================================================
+
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+
+# Files are read from and saved next to this script
+CASE_DIR = Path(__file__).resolve().parent
+
+# Linear interpolation of the exported points (h = 0.5/19) gives a
+# maximum error of h^2/4 = 1.73e-4, so allow slightly more than that
+MAX_ERROR_TOLERANCE = 2.0e-4
+
+SHOW_FIGURES = "--show" in sys.argv[1:]
 
 
 # ----------------------------------------------------------
 # 1. Import numerical results
 # ----------------------------------------------------------
 
-data = pd.read_csv("channel_velocity_profile.csv")
+data = pd.read_csv(CASE_DIR / "channel_velocity_profile.csv")
 
 # Extract the vertical coordinates and horizontal velocity
 y = data["Points:1"].to_numpy()
@@ -80,9 +95,8 @@ plt.grid(True)
 plt.tight_layout()
 
 # Save figure
-plt.savefig("channel_flow_validation.png", dpi=300)
+plt.savefig(CASE_DIR / "channel_flow_validation.png", dpi=300)
 
-plt.show()
 
 
 # ----------------------------------------------------------
@@ -100,6 +114,19 @@ plt.title("Channel Flow: Numerical Error")
 plt.grid(True)
 plt.tight_layout()
 
-plt.savefig("channel_flow_error.png", dpi=300)
+plt.savefig(CASE_DIR / "channel_flow_error.png", dpi=300)
 
-plt.show()
+if SHOW_FIGURES:
+    plt.show()
+
+
+# ----------------------------------------------------------
+# 6. Check the error against the tolerance
+# ----------------------------------------------------------
+
+# Written this way round so that a NaN error also fails
+if not max_error <= MAX_ERROR_TOLERANCE:
+    print(f"FAIL: maximum error is above {MAX_ERROR_TOLERANCE:.1e}")
+    sys.exit(1)
+
+print(f"PASS: maximum error is within {MAX_ERROR_TOLERANCE:.1e}")

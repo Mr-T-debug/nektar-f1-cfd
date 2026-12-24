@@ -62,16 +62,38 @@ e(y) = u_CFD(y) - u_analytical(y)
 The calculated errors for the exported and sampled velocity profile are:
 
 | Metric | Value |
-
 |---|---|
-
 | Sampling points | 101 |
-
 | RMSE | 1.258089e-4 |
-
 | Maximum absolute error | 1.731343e-4 |
-
 | RMSE relative to maximum velocity | 0.0503% |
+
+### Solver Error
+
+The errors above include the export to VTU. To separate them from the error of the solver itself, the solution was also evaluated directly from the spectral/hp coefficients saved in `ChannelFlow2D.fld`, on a uniform 41 x 41 grid of points in each element, and compared with the exact solution in `ChannelFlow2D.xml`.
+
+These values were computed afterwards from the saved field. They are not the L2 and L-infinity errors printed by the solver during the run.
+
+| Variable | Exact solution | Maximum absolute error | RMS error |
+|---|---|---|---|
+| u | y(1-y) | 1.0e-15 | 1.8e-16 |
+| v | 0 | 1.3e-16 | 5.6e-17 |
+| p | -2ν(x-1) | 5.0e-14 | 1.3e-14 |
+
+### Interpolation Check
+
+ParaView interpolates linearly between the exported points. For u(y) = y(1-y), where |u''| = 2, linear interpolation over a spacing h has a maximum error of:
+
+e_max = h²|u''|/8 = h²/4
+
+The high-resolution export has 20 x 20 points in each element of height 0.5, so h = 0.5/19 and:
+
+| Quantity | Value |
+|---|---|
+| Predicted maximum error, h²/4 | 1.7313e-4 |
+| Measured maximum error | 1.7313e-4 |
+
+The error in the sampled profile is therefore explained by the export and linear interpolation, not by the solver.
 
 ## 5. Discussion
 
@@ -83,13 +105,45 @@ Increasing the VTU output resolution from 36 to 1600 points produced a smoother 
 
 The reported RMSE therefore describes the exported and sampled solution, rather than the intrinsic discretization error of the Nektar++ solver.
 
-## 6. Software
+## 6. Reproducing the Results
+
+Run these commands from `cases/01_incompressible_tutorial`. The saved field was produced with Nektar++ 5.10.0.
+
+1. Run the solver, which writes `ChannelFlow2D.fld`:
+
+   ```bash
+   IncNavierStokesSolver ChannelFlow2D.xml
+   ```
+
+2. Convert the result for ParaView:
+
+   ```bash
+   FieldConvert ChannelFlow2D.xml ChannelFlow2D.fld ChannelFlow2D.vtu
+   FieldConvert --output-points 20 ChannelFlow2D.xml ChannelFlow2D.fld ChannelFlow2D_highres.vtu
+   ```
+
+   *To be confirmed:* the original FieldConvert options were not recorded. The value 20 is inferred from the 20 x 20 points per element in the saved file.
+
+3. In ParaView, open `ChannelFlow2D_highres.vtu`, sample 101 points along x = 0.5 from y = 0 to y = 1, and save them as `channel_velocity_profile.csv`.
+
+   *To be confirmed:* this step is inferred from the coordinates in the saved CSV file, probably using the Plot Over Line filter.
+
+4. Check the profile and regenerate the figures:
+
+   ```bash
+   python3 -m pip install -r ../../requirements.txt
+   python3 validate_channel_flow.py
+   ```
+
+   The script exits with a non-zero status if the maximum absolute error is above 2.0e-4. This is just above the predicted interpolation error of 1.73e-4.
+
+## 7. Software
 
 - Nektar++: Incompressible Navier–Stokes solver
 - Docker: Ubuntu 24.04 development environment
 - ParaView 6.2: Flow visualization and data extraction
 - Python: NumPy, Pandas and Matplotlib
 
-## 7. Future Work
+## 8. Future Work
 
 The next stage will investigate the influence of polynomial resolution and progress to more complex incompressible flow simulations, including flow around a circular cylinder. I am excited to continue expanding my knowledge and skills in CFD using Nektar++
